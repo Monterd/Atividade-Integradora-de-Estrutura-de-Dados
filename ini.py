@@ -1,3 +1,4 @@
+import datetime
 
 class Ocorrencia: 
     def __init__(self, id=None, nome=None, tipo=None, descricao=None, prioridade=None, data_chegada=None, status=None):
@@ -61,6 +62,37 @@ class ArvoreBusca:
         else:
             return self._buscar_recursivo(no_atual.direita, id_procurado)
 
+    def remover(self, id_remover):
+        self.raiz = self._remover_recursivo(self.raiz, id_remover)
+
+    def _remover_recursivo(self, no_atual, id_remover):
+        if no_atual is None:
+            return no_atual
+
+        if id_remover < no_atual.ocorrencia.id:
+            no_atual.esquerda = self._remover_recursivo(no_atual.esquerda, id_remover)
+        elif id_remover > no_atual.ocorrencia.id:
+            no_atual.direita = self._remover_recursivo(no_atual.direita, id_remover)
+        else:
+            # Nó com apenas um filho ou folha
+            if no_atual.esquerda is None:
+                return no_atual.direita
+            elif no_atual.direita is None:
+                return no_atual.esquerda
+
+            # Nó com dois filhos: pega o menor da subárvore direita
+            temp = self._menor_valor(no_atual.direita)
+            no_atual.ocorrencia = temp.ocorrencia
+            no_atual.direita = self._remover_recursivo(no_atual.direita, temp.ocorrencia.id)
+
+        return no_atual
+
+    def _menor_valor(self, no):
+        atual = no
+        while atual.esquerda is not None:
+            atual = atual.esquerda
+        return atual
+
 class maxheap:
     def __init__(self):
         self.heap = []
@@ -104,6 +136,24 @@ class maxheap:
             self.heap[index], self.heap[maior] = self.heap[maior], self.heap[index]
             self._descer(maior)
 
+    def remover_por_id(self, id_remover):
+        idx_remover = -1
+        for i in range(len(self.heap)):
+            if self.heap[i].id == id_remover:
+                idx_remover = i
+                break
+        
+        if idx_remover == -1:
+            return
+            
+        ultimo = len(self.heap) - 1
+        self.heap[idx_remover], self.heap[ultimo] = self.heap[ultimo], self.heap[idx_remover]
+        self.heap.pop()
+        
+        if idx_remover < len(self.heap):
+            self._subir(idx_remover)
+            self._descer(idx_remover)
+
 
 class HashTable:
     def __init__(self, tamanho=100):
@@ -126,6 +176,13 @@ class HashTable:
             if str(oc.nome).lower() == str(chave).lower() or str(oc.tipo).lower() == str(chave).lower():
                 resultados.append(oc)
         return resultados
+
+    def remover(self, chave, id_ocorrencia):
+        indice = self._hash(chave)
+        for i, oc in enumerate(self.tabela[indice]):
+            if oc.id == id_ocorrencia:
+                del self.tabela[indice][i]
+                break
 
 class SistemaOcorrencias:
     def __init__(self):
@@ -162,8 +219,9 @@ class SistemaOcorrencias:
                 print("Erro: A prioridade deve ser um número entre 1 e 5.")
                 return
             
+            data_atual = datetime.datetime.now().strftime("%d/%m/%Y %H:%M:%S")
             # Cria a ocorrência
-            nova_oc = Ocorrencia(id_oc, nome, tipo, descricao, prioridade, "Agora", "Aberto")
+            nova_oc = Ocorrencia(id_oc, nome, tipo, descricao, prioridade, data_atual, "Aberto")
             
             # Atualizando TODAS as estruturas conforme o fluxo esperado
             self.lista_geral.append(nova_oc)
@@ -246,23 +304,40 @@ class SistemaOcorrencias:
             print("Nenhum registro encontrado.")
 
     def ordenar_ocorrencias(self):
-        # Ordenação manual obrigatória (Bubble Sort) por ID
+        # Ordenação manual obrigatória (Bubble Sort)
         n = len(self.lista_geral)
         if n == 0:
             print("\nLista vazia.")
             return
             
+        print("\nEscolha o campo para ordenação:")
+        print("1. ID")
+        print("2. Nome do Solicitante")
+        print("3. Prioridade")
+        escolha = input("Opção: ")
+            
         lista_ord = list(self.lista_geral) 
         for i in range(n):
             for j in range(0, n - i - 1):
-                if lista_ord[j].id > lista_ord[j + 1].id:
+                trocar = False
+                if escolha == '1':
+                    if lista_ord[j].id > lista_ord[j + 1].id: trocar = True
+                elif escolha == '2':
+                    if str(lista_ord[j].nome).lower() > str(lista_ord[j + 1].nome).lower(): trocar = True
+                elif escolha == '3':
+                    # Prioridade maior primeiro, então inverte a lógica
+                    if lista_ord[j].prioridade < lista_ord[j + 1].prioridade: trocar = True
+                else:
+                    if lista_ord[j].id > lista_ord[j + 1].id: trocar = True
+                    
+                if trocar:
                     lista_ord[j], lista_ord[j + 1] = lista_ord[j + 1], lista_ord[j]
                     
-        print("\n--- Ocorrências Ordenadas por ID ---")
+        print("\n--- Ocorrências Ordenadas ---")
         for oc in lista_ord:
-             print(f"ID: {oc.id} | Nome: {oc.nome} | Prioridade: {oc.prioridade}")
+             print(f"ID: {oc.id} | Nome: {oc.nome} | Prioridade: {oc.prioridade} | Data: {oc.data_chegada}")
 
-    def ver_historico_desfazer(self):
+    def ver_historico(self):
         if not self.pilha_historico:
             print("\nHistórico vazio.")
             return
@@ -270,36 +345,45 @@ class SistemaOcorrencias:
         print("\nÚltimas ações (Topo da Pilha):")
         for acao in reversed(self.pilha_historico): 
             print("-", acao)
+
+    def desfazer_acao(self):
+        if not self.pilha_historico:
+            print("\nNenhuma ação para desfazer.")
+            return
             
-        if input("\nDesfazer última ação? (S/N): ").upper() == 'S':
-            acao_removida = self.pilha_historico.pop() # LIFO
-            
-            # Lógica para reverter o status na memória
-            partes = acao_removida.split("ID ")
-            if len(partes) > 1:
-                try:
-                    id_oc = int(partes[1])
-                    no_resultado = self.arvore_ids.buscar(id_oc)
+        acao_removida = self.pilha_historico.pop() # LIFO
+        
+        # Lógica para reverter o status na memória
+        partes = acao_removida.split("ID ")
+        if len(partes) > 1:
+            try:
+                id_oc = int(partes[1])
+                no_resultado = self.arvore_ids.buscar(id_oc)
+                
+                if no_resultado:
+                    oc = no_resultado.ocorrencia
                     
-                    if no_resultado:
-                        oc = no_resultado.ocorrencia
-                        
-                        # Se desfizemos um atendimento, volta pra "Aberto" e devolve pra fila
-                        if "Atendimento" in acao_removida:
-                            oc.status = "Aberto"
-                            if "Fila" in acao_removida:
-                                self.fila_chegada.insert(0, oc)
-                            elif "Prioridade" in acao_removida:
-                                self.heap_prioridades.inserir(oc)
-                                
-                        # Se desfizemos um cadastro, não apagamos da árvore (complexo), apenas cancelamos
-                        elif "Cadastro" in acao_removida:
-                            oc.status = "Cancelado"
+                    # Se desfizemos um atendimento, volta pra "Aberto" e devolve pra fila/heap
+                    if "Atendimento" in acao_removida:
+                        oc.status = "Aberto"
+                        if "Fila" in acao_removida:
+                            self.fila_chegada.insert(0, oc)
+                        elif "Prioridade" in acao_removida:
+                            self.heap_prioridades.inserir(oc)
                             
-                except ValueError:
-                    pass
-                    
-            print(f"Ação desfeita: {acao_removida}")
+                    # Se desfizemos um cadastro, apaga tudo
+                    elif "Cadastro" in acao_removida:
+                        self.arvore_ids.remover(id_oc)
+                        self.heap_prioridades.remover_por_id(id_oc)
+                        self.hash_nomes.remover(oc.nome, id_oc)
+                        self.hash_tipos.remover(oc.tipo, id_oc)
+                        self.lista_geral = [x for x in self.lista_geral if x.id != id_oc]
+                        self.fila_chegada = [x for x in self.fila_chegada if x.id != id_oc]
+                        
+            except ValueError:
+                pass
+                
+        print(f"Ação desfeita: {acao_removida}")
 
     def menu(self):
         while True:
@@ -311,7 +395,8 @@ class SistemaOcorrencias:
             print("5- Buscar ocorrência por ID")
             print("6- Buscar ocorrências por nome ou tipo")
             print("7- Ordenar ocorrências")
-            print("8 & 9- Ver histórico de ações / Desfazer última ação")
+            print("8- Ver histórico de ações")
+            print("9- Desfazer última ação")
             print("0 - Sair")
             
             op = input("Escolha uma opção: ")
@@ -323,7 +408,8 @@ class SistemaOcorrencias:
             elif op == '5': self.buscar_por_id()
             elif op == '6': self.buscar_por_nome_tipo()
             elif op == '7': self.ordenar_ocorrencias()
-            elif op == '8' or op == '9': self.ver_historico_desfazer()
+            elif op == '8': self.ver_historico()
+            elif op == '9': self.desfazer_acao()
             elif op == '0':
                 print("Até mais, tchê!")
                 break
